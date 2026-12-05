@@ -36,10 +36,10 @@ DRY_RUN = os.getenv("DRY_RUN", "true").strip().lower() not in {"0", "false", "no
 
 # Trading Parameters (BTC Only)
 TARGET_PAIR = "B-BTC_USDT"
-LEVERAGE = 27
+LEVERAGE = 25
 TP_POINTS = 300.0
 MIN_CONFIDENCE_PCT = 70.0
-DEFAULT_BALANCE_ALLOCATION_PCT = 96.0
+DEFAULT_BALANCE_ALLOCATION_PCT = 76.0
 FIFTY_PCT_SL_ROE_FRACTION = 0.50
 MIN_ALLOWED_BTC_QUANTITY = Decimal("0.001") # Lowest step size precision limit
 
