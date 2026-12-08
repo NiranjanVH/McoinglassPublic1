@@ -36,7 +36,7 @@ DRY_RUN = os.getenv("DRY_RUN", "true").strip().lower() not in {"0", "false", "no
 
 # Trading Parameters (BTC Only)
 TARGET_PAIR = "B-BTC_USDT"
-LEVERAGE = 25
+LEVERAGE = 27
 TP_POINTS = 300.0
 MIN_CONFIDENCE_PCT = 70.0
 DEFAULT_BALANCE_ALLOCATION_PCT = 96.0
