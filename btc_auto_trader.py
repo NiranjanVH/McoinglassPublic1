@@ -41,7 +41,7 @@ TP_POINTS = 300.0
 MIN_CONFIDENCE_PCT = 70.0
 DEFAULT_BALANCE_ALLOCATION_PCT = 96.0
 FIFTY_PCT_SL_ROE_FRACTION = 0.50
-MIN_ALLOWED_BTC_QUANTITY = Decimal("0.001") # Lowest step size precision limit
+MIN_ALLOWED_BTC_QUANTITY = Decimal("0.001")  # Lowest step size precision limit
 
 USER_AGENT = "RichieRich-AutoBTC/1.0"
 
@@ -67,6 +67,16 @@ BALANCE_ALLOCATION_PCT = DEFAULT_BALANCE_ALLOCATION_PCT
 # ==========================================================
 # 1. TELEGRAM SIGNAL FETCHER & PARSER
 # ==========================================================
+def _parse_optional_price(match: Optional[re.Match]) -> Optional[float]:
+    if not match:
+        return None
+    raw = match.group(1).replace(",", "").strip()
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
 def parse_signal_text(text: str) -> Optional[Dict[str, Any]]:
     if not text:
         return None
@@ -107,7 +117,13 @@ def parse_signal_text(text: str) -> Optional[Dict[str, Any]]:
 
     tp1_val = (entry_val - TP_POINTS) if direction == "SHORT" else (entry_val + TP_POINTS)
 
-    sl_match = re.search(r"Stop Loss\s*:\s*\$?([\d,]+(?:\.\d+)?)", clean_block, re.IGNORECASE)
+    tp1_match = re.search(r"TP1\s*:\s*\$?\s*([^\n]+)", clean_block, re.IGNORECASE)
+    parsed_tp1 = _parse_optional_price(tp1_match)
+    tp_val = parsed_tp1 if parsed_tp1 is not None else tp1_val
+
+    sl_match = re.search(r"Stop Loss\s*:\s*\$?\s*([^\n]+)", clean_block, re.IGNORECASE)
+    sl_val = _parse_optional_price(sl_match)
+
     prob_match = re.search(r"Probability\s*:\s*([\d]+%)", clean_block, re.IGNORECASE)
     conf_match = re.search(r"Confidence\s*:\s*([\d]+(?:\.\d+)?)%", clean_block, re.IGNORECASE)
 
@@ -130,8 +146,9 @@ def parse_signal_text(text: str) -> Optional[Dict[str, Any]]:
         "entry": entry_val,
         "range_low": r_min,
         "range_high": r_max,
+        "tp": tp_val,
         "tp1": tp1_val,
-        "sl_ignored": sl_match.group(1) if sl_match else "N/A",
+        "sl": sl_val,
         "probability": prob_match.group(1) if prob_match else "N/A",
         "confidence": confidence_str,
     }
@@ -355,8 +372,8 @@ def close_position_conditional_auto() -> List[Dict[str, Any]]:
                 "leverage": 1,
                 "margin_currency_short_name": "INR",
                 "notification": "email_notification",
-                "time_in_force": "good_till_cancel"
-            }
+                "time_in_force": "good_till_cancel",
+            },
         }
 
         print(f"[*] Submitting opposing Close Position Limit Order at TP price ({closing_price:,.2f}) for {TARGET_PAIR}...")
@@ -507,7 +524,7 @@ def calculate_fifty_pct_investment_sl(
 def place_btc_limit_order(signal_data: Dict[str, Any]) -> Dict[str, Any]:
     direction = signal_data["direction"]
     limit_price = signal_data["entry"]
-    tp_price = signal_data["tp1"]
+    tp_price = signal_data.get("tp") if signal_data.get("tp") is not None else signal_data["tp1"]
     side = "buy" if direction == "LONG" else "sell"
 
     inr_balance = get_futures_inr_balance()
@@ -521,12 +538,21 @@ def place_btc_limit_order(signal_data: Dict[str, Any]) -> Dict[str, Any]:
         allocation_pct=BALANCE_ALLOCATION_PCT,
     )
 
-    sl_price = calculate_fifty_pct_investment_sl(
-        direction=direction,
-        limit_price=limit_price,
-        leverage=LEVERAGE,
-        allocation_pct=BALANCE_ALLOCATION_PCT,
-    )
+    parsed_sl = signal_data.get("sl")
+    if parsed_sl is not None:
+        sl_price: Optional[float] = float(parsed_sl)
+        print(f"[*] Using parsed Stop Loss from signal: {sl_price:,.2f}")
+    else:
+        sl_price = calculate_fifty_pct_investment_sl(
+            direction=direction,
+            limit_price=limit_price,
+            leverage=LEVERAGE,
+            allocation_pct=BALANCE_ALLOCATION_PCT,
+        )
+        if sl_price is not None:
+            print(
+                f"[*] 50% allocation active -> Setting Stop Loss at 50% of investment (50% ROE): {sl_price:,.2f}"
+            )
 
     order_payload: Dict[str, Any] = {
         "side": side,
@@ -542,9 +568,6 @@ def place_btc_limit_order(signal_data: Dict[str, Any]) -> Dict[str, Any]:
 
     if sl_price is not None:
         order_payload["stop_loss_price"] = sl_price
-        print(
-            f"[*] 50% allocation active -> Setting Stop Loss at 50% of investment (50% ROE): {sl_price:,.2f}"
-        )
 
     payload = {
         "timestamp": int(round(time.time() * 1000)),
@@ -621,10 +644,11 @@ def run_auto_trader():
         print("[!] No valid Bitcoin trade signal found in the latest message. Exiting.")
         return
 
+    sl_display = f"{signal['sl']:,.2f}" if signal.get("sl") is not None else "N/A"
     print(
         f"[+] Latest Signal (Msg ID {signal['message_id']}): "
         f"{signal['direction']} | Range: {signal['range_low']:,.2f}-{signal['range_high']:,.2f} | "
-        f"Limit: {signal['entry']:,.2f} | TP1: {signal['tp1']:,.2f} | "
+        f"Limit: {signal['entry']:,.2f} | TP: {signal['tp']:,.2f} | SL: {sl_display} | "
         f"Prob: {signal['probability']} | Conf: {signal['confidence']}"
     )
 
