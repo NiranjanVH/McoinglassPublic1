@@ -435,10 +435,10 @@ def evaluate_btc_exposure(signal_data: Dict[str, Any]) -> tuple[str, str, Option
 
     if existing_side != expected_side:
         return (
-            "SKIP",
-            f"Existing open order ({existing_order.get('id')}) is {existing_side.upper()}, "
-            f"opposite of new {new_direction} signal",
-            None,
+            "REPLACE",
+            f"No active BTC position; existing open order ({existing_order.get('id')}) is "
+            f"{existing_side.upper()}, opposite of new {new_direction} signal",
+            existing_order,
         )
 
     if range_low <= existing_price <= range_high:
@@ -677,14 +677,14 @@ def run_auto_trader():
         save_last_processed_id(signal["message_id"])
         return
 
-    if action == "MODIFY" and existing_order:
-        print(f"[*] Modifying order -> {reason}")
+    if action in {"MODIFY", "REPLACE"} and existing_order:
+        print(f"[*] {action.title()}ing order -> {reason}")
         cancel_order_by_id(existing_order["id"])
         time.sleep(0.5)
 
     order_result = place_btc_limit_order(signal)
     save_last_processed_id(signal["message_id"])
-    print(f"[+] ORDER {'MODIFIED' if action == 'MODIFY' else 'PLACED'} SUCCESSFULLY:")
+    print(f"[+] ORDER {action}D SUCCESSFULLY:")
     print(json.dumps(order_result, indent=2))
 
 
