@@ -71,8 +71,13 @@ def _parse_optional_price(match: Optional[re.Match]) -> Optional[float]:
     if not match:
         return None
     raw = match.group(1).replace(",", "").strip()
+    if not raw or raw.upper() == "N/A":
+        return None
+    num_match = re.search(r"([\d]+(?:\.\d+)?)", raw)
+    if not num_match:
+        return None
     try:
-        return float(raw)
+        return float(num_match.group(1))
     except ValueError:
         return None
 
@@ -99,7 +104,11 @@ def parse_signal_text(text: str) -> Optional[Dict[str, Any]]:
     range_low = float(range_match.group(1).replace(",", "")) if range_match else None
     range_high = float(range_match.group(2).replace(",", "")) if range_match else None
 
-    limit_match = re.search(r"Entry Range.*?Limit\s*:\s*\$?([\d,]+(?:\.\d+)?)", clean_block, re.IGNORECASE)
+    limit_match = re.search(
+        r"Entry Range.*?(?:Limit|SELL LIMIT|BUY LIMIT)\s*:\s*\$?([\d,]+(?:\.\d+)?)",
+        clean_block,
+        re.IGNORECASE,
+    )
     if limit_match:
         entry_val = float(limit_match.group(1).replace(",", ""))
     elif range_high is not None:
@@ -121,7 +130,7 @@ def parse_signal_text(text: str) -> Optional[Dict[str, Any]]:
     parsed_tp1 = _parse_optional_price(tp1_match)
     tp_val = parsed_tp1 if parsed_tp1 is not None else tp1_val
 
-    sl_match = re.search(r"Stop Loss\s*:\s*\$?\s*([^\n]+)", clean_block, re.IGNORECASE)
+    sl_match = re.search(r"(?:Stop Loss|SL)\s*:\s*\$?\s*([^\n]+)", clean_block, re.IGNORECASE)
     sl_val = _parse_optional_price(sl_match)
 
     prob_match = re.search(r"Probability\s*:\s*([\d]+%)", clean_block, re.IGNORECASE)
